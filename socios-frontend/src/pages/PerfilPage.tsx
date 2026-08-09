@@ -279,7 +279,7 @@ export default function PerfilPage() {
 
                 {pushSoportado && !pushActivo && (
                     <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 px-4 py-3 mb-6 flex items-center justify-between gap-3 animate-fade-in">
-                        <p className="text-white/80 text-xs">Activá las notificaciones para que te avisemos cuando se acerque el vencimiento de tu cuota.</p>
+                        <p className="text-white/80 text-xs">Activá las notificaciones para que te avisemos cuando se acerque el vencimiento de tu plan.</p>
                         <button
                             type="button"
                             onClick={activarPush}

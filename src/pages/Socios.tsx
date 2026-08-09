@@ -75,6 +75,20 @@ const emptyForm: NewMemberForm = {
 const inputClass = 'w-full px-3 py-2.5 border border-gray-200 bg-gray-50 rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary focus:border-transparent focus:bg-white transition-all duration-150';
 const labelClass = 'text-xs font-medium text-gray-600 block mb-1';
 
+function formatFechaPlan(iso: string | null): string {
+    if (!iso) return '-';
+    const [y, m, d] = iso.slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+}
+
+// El <input type="date"> a veces dispara onChange con el año a medio escribir
+// (ej. "0008" mientras se tipea "2026"), lo que termina guardando una fecha
+// sin sentido. Se valida el año antes de mandar cualquier fecha al backend.
+function anioValido(iso: string): boolean {
+    const anio = Number(iso.slice(0, 4));
+    return anio >= 2000 && anio <= 2100;
+}
+
 const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
     const [selectedMember, setSelectedMember] = useState<Member | null>(null);
     const [members, setMembers] = useState<Member[]>([]);
@@ -98,6 +112,21 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
     const [selectedProfesorDni, setSelectedProfesorDni] = useState('');
     const [profesorStatus, setProfesorStatus] = useState<{ msg: string; ok: boolean } | null>(null);
     const [profesorLoading, setProfesorLoading] = useState(false);
+
+    const [showFechasModal, setShowFechasModal] = useState(false);
+    const [editInicioPlan, setEditInicioPlan] = useState('');
+    const [editFinPlan, setEditFinPlan] = useState('');
+    const [fechasStatus, setFechasStatus] = useState<{ msg: string; ok: boolean } | null>(null);
+    const [fechasLoading, setFechasLoading] = useState(false);
+
+    const [showDatosModal, setShowDatosModal] = useState(false);
+    const [editNombre, setEditNombre] = useState('');
+    const [editApellido, setEditApellido] = useState('');
+    const [editDireccion, setEditDireccion] = useState('');
+    const [editMail, setEditMail] = useState('');
+    const [editTelefono, setEditTelefono] = useState('');
+    const [datosStatus, setDatosStatus] = useState<{ msg: string; ok: boolean } | null>(null);
+    const [datosLoading, setDatosLoading] = useState(false);
 
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [confirmPlan, setConfirmPlan] = useState(false);
@@ -150,6 +179,14 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
     }, []);
 
     const handleAddMember = async () => {
+        if (newMember.inicioPlan && !anioValido(newMember.inicioPlan)) {
+            setError('La fecha de inicio de plan no es válida.');
+            return;
+        }
+        if (newMember.finPlan && !anioValido(newMember.finPlan)) {
+            setError('La fecha de fin de plan no es válida.');
+            return;
+        }
         try {
             const res = await fetch(`${API_URL}/socios`, {
                 method: 'POST',
@@ -194,6 +231,8 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
         setShowPagoPanel(true);
         setShowPlanModal(false);
         setShowProfesorModal(false);
+        setShowFechasModal(false);
+        setShowDatosModal(false);
         setConfirmDelete(false);
         setModoPago('membresia');
         setMontoPago('');
@@ -221,11 +260,15 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
                     ...m,
                     deuda: String(data.nuevaDeuda),
                     ...(data.clasesRestantes !== undefined && { clasesRestantes: data.clasesRestantes }),
+                    ...(data.finPlan !== undefined && { finPlan: data.finPlan }),
+                    ...(data.inicioPlan !== undefined && { inicioPlan: data.inicioPlan }),
                 } : m);
                 setMembers(prev => prev.map(m => m.dni === selectedMember.dni ? {
                     ...m,
                     deuda: String(data.nuevaDeuda),
                     ...(data.clasesRestantes !== undefined && { clasesRestantes: data.clasesRestantes }),
+                    ...(data.finPlan !== undefined && { finPlan: data.finPlan }),
+                    ...(data.inicioPlan !== undefined && { inicioPlan: data.inicioPlan }),
                 } : m));
             }
         } catch {
@@ -241,6 +284,8 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
         setConfirmPlan(false);
         setShowPlanModal(true);
         setShowProfesorModal(false);
+        setShowFechasModal(false);
+        setShowDatosModal(false);
         setConfirmDelete(false);
         setShowPagoPanel(false);
         setResultadoPago(null);
@@ -272,9 +317,97 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
         setConfirmProfesor(false);
         setShowProfesorModal(true);
         setShowPlanModal(false);
+        setShowFechasModal(false);
+        setShowDatosModal(false);
         setConfirmDelete(false);
         setShowPagoPanel(false);
         setResultadoPago(null);
+    };
+
+    const openFechasModal = () => {
+        setEditInicioPlan(selectedMember?.inicioPlan ? selectedMember.inicioPlan.slice(0, 10) : '');
+        setEditFinPlan(selectedMember?.finPlan ? selectedMember.finPlan.slice(0, 10) : '');
+        setFechasStatus(null);
+        setShowFechasModal(true);
+        setShowPlanModal(false);
+        setShowProfesorModal(false);
+        setConfirmDelete(false);
+        setShowPagoPanel(false);
+        setResultadoPago(null);
+    };
+
+    const handleGuardarFechas = async () => {
+        if (!selectedMember) return;
+        if (editInicioPlan && !anioValido(editInicioPlan)) {
+            setFechasStatus({ msg: 'La fecha de inicio no es válida.', ok: false });
+            return;
+        }
+        if (editFinPlan && !anioValido(editFinPlan)) {
+            setFechasStatus({ msg: 'La fecha de fin no es válida.', ok: false });
+            return;
+        }
+        setFechasLoading(true); setFechasStatus(null);
+        try {
+            const res = await fetch(`${API_URL}/socios/${selectedMember.dni}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...(editInicioPlan && { inicioPlan: editInicioPlan }),
+                    ...(editFinPlan && { finPlan: editFinPlan }),
+                }),
+            });
+            if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message ?? 'Error'); }
+            setFechasStatus({ msg: 'Fechas de plan actualizadas.', ok: true });
+            setSelectedMember(m => m ? { ...m, inicioPlan: editInicioPlan || m.inicioPlan, finPlan: editFinPlan || m.finPlan } : m);
+            setMembers(prev => prev.map(m => m.dni === selectedMember.dni ? { ...m, inicioPlan: editInicioPlan || m.inicioPlan, finPlan: editFinPlan || m.finPlan } : m));
+        } catch (err) {
+            setFechasStatus({ msg: err instanceof Error ? err.message : 'Error', ok: false });
+        } finally { setFechasLoading(false); }
+    };
+
+    const openDatosModal = () => {
+        setEditNombre(selectedMember?.nombre ?? '');
+        setEditApellido(selectedMember?.apellido ?? '');
+        setEditDireccion(selectedMember?.direccion ?? '');
+        setEditMail(selectedMember?.mail ?? '');
+        setEditTelefono(selectedMember?.telefono ?? '');
+        setDatosStatus(null);
+        setShowDatosModal(true);
+        setShowPlanModal(false);
+        setShowProfesorModal(false);
+        setShowFechasModal(false);
+        setConfirmDelete(false);
+        setShowPagoPanel(false);
+        setResultadoPago(null);
+    };
+
+    const handleGuardarDatos = async () => {
+        if (!selectedMember) return;
+        if (!editNombre.trim() || !editApellido.trim()) {
+            setDatosStatus({ msg: 'Nombre y apellido son obligatorios.', ok: false });
+            return;
+        }
+        setDatosLoading(true); setDatosStatus(null);
+        try {
+            const res = await fetch(`${API_URL}/socios/${selectedMember.dni}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nombre: editNombre.trim(),
+                    apellido: editApellido.trim(),
+                    direccion: editDireccion.trim() || undefined,
+                    mail: editMail.trim() || undefined,
+                    telefono: editTelefono.trim() || undefined,
+                }),
+            });
+            if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message ?? 'Error'); }
+            const datos = { nombre: editNombre.trim(), apellido: editApellido.trim(), direccion: editDireccion.trim() || null, mail: editMail.trim() || null, telefono: editTelefono.trim() || null };
+            setDatosStatus({ msg: 'Datos actualizados.', ok: true });
+            setSelectedMember(m => m ? { ...m, ...datos } : m);
+            setMembers(prev => prev.map(m => m.dni === selectedMember.dni ? { ...m, ...datos } : m));
+        } catch (err) {
+            setDatosStatus({ msg: err instanceof Error ? err.message : 'Error', ok: false });
+        } finally { setDatosLoading(false); }
     };
 
     const handleCambioProfesor = async () => {
@@ -504,7 +637,7 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
             {/* Detail Modal */}
             {selectedMember && (
                 <div
-                    onClick={() => { setSelectedMember(null); setShowPlanModal(false); setShowProfesorModal(false); setConfirmDelete(false); setShowPagoPanel(false); setResultadoPago(null); }}
+                    onClick={() => { setSelectedMember(null); setShowPlanModal(false); setShowProfesorModal(false); setShowFechasModal(false); setShowDatosModal(false); setConfirmDelete(false); setShowPagoPanel(false); setResultadoPago(null); }}
                     className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[1000] p-4 animate-fadeIn"
                 >
                     <div
@@ -512,7 +645,7 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
                         className="bg-white rounded-2xl p-8 max-w-3xl w-full max-h-[90vh] overflow-y-auto relative shadow-2xl animate-popIn"
                     >
                         <button
-                            onClick={() => { setSelectedMember(null); setShowPlanModal(false); setShowProfesorModal(false); setConfirmDelete(false); setShowPagoPanel(false); setResultadoPago(null); }}
+                            onClick={() => { setSelectedMember(null); setShowPlanModal(false); setShowProfesorModal(false); setShowFechasModal(false); setShowDatosModal(false); setConfirmDelete(false); setShowPagoPanel(false); setResultadoPago(null); }}
                             className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 hover:rotate-90 transition-all duration-200 p-1"
                         >
                             <X size={22} />
@@ -552,10 +685,11 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
                                 })()}
                             </div>
                             <div className="bg-gray-100 px-4 py-2 rounded-lg text-sm text-gray-800">
-                                <strong>Inicio de plan:</strong> {selectedMember.inicioPlan ?? '-'}
+                                <strong>Inicio de plan:</strong> {formatFechaPlan(selectedMember.inicioPlan)}
                             </div>
-                            <div className="bg-gray-100 px-4 py-2 rounded-lg text-sm text-gray-800">
-                                <strong>Fin de plan:</strong> {selectedMember.finPlan ?? '-'}
+                            <div className={`px-4 py-2 rounded-lg text-sm ${selectedMember.finPlan && selectedMember.finPlan.slice(0, 10) < new Date().toISOString().slice(0, 10) ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-800'}`}>
+                                <strong>Fin de plan:</strong> {formatFechaPlan(selectedMember.finPlan)}
+                                {selectedMember.finPlan && selectedMember.finPlan.slice(0, 10) < new Date().toISOString().slice(0, 10) && ' (vencido)'}
                             </div>
                         </div>
 
@@ -593,13 +727,19 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
                             <button onClick={openPagoPanel} className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
                                 <DollarSign size={15} /> Pago
                             </button>
+                            <button onClick={openDatosModal} className="bg-gray-800 hover:bg-gray-700 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
+                                Editar datos
+                            </button>
                             <button onClick={openPlanModal} className="bg-gray-800 hover:bg-gray-700 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
                                 Cambio de membresía
                             </button>
                             <button onClick={openProfesorModal} className="bg-gray-800 hover:bg-gray-700 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
                                 Cambio de profesor
                             </button>
-                            <button onClick={() => { setConfirmDelete(true); setShowPlanModal(false); setShowProfesorModal(false); setShowPagoPanel(false); }} className="bg-red-500 hover:bg-red-600 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ml-auto">
+                            <button onClick={openFechasModal} className="bg-gray-800 hover:bg-gray-700 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150">
+                                Editar fechas de plan
+                            </button>
+                            <button onClick={() => { setConfirmDelete(true); setShowPlanModal(false); setShowProfesorModal(false); setShowFechasModal(false); setShowDatosModal(false); setShowPagoPanel(false); }} className="bg-red-500 hover:bg-red-600 active:scale-95 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ml-auto">
                                 Eliminar
                             </button>
                         </div>
@@ -791,6 +931,66 @@ const Socios: React.FC<SociosProps> = ({ onLogout, onNavigate }) => {
                                     </div>
                                 )}
                                 {profesorStatus && <p className={`text-[13px] px-3 py-2 rounded-lg ${profesorStatus.ok ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'}`}>{profesorStatus.msg}</p>}
+                            </div>
+                        )}
+
+                        {showFechasModal && (
+                            <div className="mt-5 bg-gray-100 rounded-xl p-5 flex flex-col gap-3 animate-fadeIn">
+                                <div className="flex justify-between items-center">
+                                    <p className="text-[15px] font-semibold text-gray-900">Editar fechas de plan</p>
+                                    <button onClick={() => setShowFechasModal(false)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={labelClass}>Inicio de plan</label>
+                                        <input type="date" value={editInicioPlan} onChange={(e) => { setEditInicioPlan(e.target.value); setFechasStatus(null); }} className={inputClass} />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Fin de plan</label>
+                                        <input type="date" value={editFinPlan} onChange={(e) => { setEditFinPlan(e.target.value); setFechasStatus(null); }} className={inputClass} />
+                                    </div>
+                                </div>
+                                <button onClick={handleGuardarFechas} disabled={fechasLoading} className={`py-2.5 rounded-lg text-sm font-semibold text-white transition-colors duration-150 ${fechasLoading ? 'bg-gray-400 cursor-not-allowed' : 'bg-gray-800 hover:bg-gray-700'}`}>
+                                    {fechasLoading ? 'Guardando...' : 'Guardar fechas'}
+                                </button>
+                                {fechasStatus && <p className={`text-[13px] px-3 py-2 rounded-lg ${fechasStatus.ok ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'}`}>{fechasStatus.msg}</p>}
+                            </div>
+                        )}
+
+                        {showDatosModal && (
+                            <div className="mt-5 bg-gray-100 rounded-xl p-5 flex flex-col gap-3 animate-fadeIn">
+                                <div className="flex justify-between items-center">
+                                    <p className="text-[15px] font-semibold text-gray-900">Editar datos</p>
+                                    <button onClick={() => setShowDatosModal(false)} className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={labelClass}>Nombre</label>
+                                        <input value={editNombre} onChange={(e) => { setEditNombre(e.target.value); setDatosStatus(null); }} className={inputClass} />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Apellido</label>
+                                        <input value={editApellido} onChange={(e) => { setEditApellido(e.target.value); setDatosStatus(null); }} className={inputClass} />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className={labelClass}>Dirección</label>
+                                    <input value={editDireccion} onChange={(e) => { setEditDireccion(e.target.value); setDatosStatus(null); }} className={inputClass} />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className={labelClass}>Mail</label>
+                                        <input type="email" value={editMail} onChange={(e) => { setEditMail(e.target.value); setDatosStatus(null); }} className={inputClass} />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Teléfono</label>
+                                        <input value={editTelefono} onChange={(e) => { setEditTelefono(e.target.value); setDatosStatus(null); }} className={inputClass} />
+                                    </div>
+                                </div>
+                                <button onClick={handleGuardarDatos} disabled={datosLoading} className={`py-2.5 rounded-lg text-sm font-semibold text-white transition-colors duration-150 ${datosLoading ? 'bg-gray-400 cursor-not-allowed' : 'bg-gray-800 hover:bg-gray-700'}`}>
+                                    {datosLoading ? 'Guardando...' : 'Guardar datos'}
+                                </button>
+                                {datosStatus && <p className={`text-[13px] px-3 py-2 rounded-lg ${datosStatus.ok ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'}`}>{datosStatus.msg}</p>}
                             </div>
                         )}
                     </div>

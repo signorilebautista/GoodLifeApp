@@ -100,10 +100,10 @@ export class PushService implements OnModuleInit {
       if (yaEnviado) continue;
 
       await this.enviarNotificacion(s.dni, {
-        title: tipo === 'vencido' ? 'Tu cuota venció' : 'Tu cuota está por vencer',
+        title: tipo === 'vencido' ? 'Tu plan venció' : 'Tu plan está por vencer',
         body: tipo === 'vencido'
-          ? 'Regularizá tu pago para seguir entrenando.'
-          : 'Tu cuota vence en los próximos días.',
+          ? 'Renovalo para seguir accediendo a tu rutina.'
+          : 'Tu plan vence en los próximos días.',
       });
 
       await this.envioRepo.save(this.envioRepo.create({ dniSocio: s.dni, tipo, fechaEnvio: hoy }));

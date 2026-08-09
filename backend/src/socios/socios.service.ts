@@ -42,7 +42,8 @@ export interface SocioVencimiento {
   deuda: number | null;
   fechaUltimoPago: string | null;
   ultimoMonto: number | null;
-  proximoPago: string | null;
+  inicioPlan: string | null;
+  finPlan: string | null;
   estado: 'ok' | 'proximo' | 'vencido' | 'sinFecha';
 }
 
@@ -51,6 +52,8 @@ export interface RegistrarPagoResult {
   nuevaDeuda: number;
   mensaje: string;
   clasesRestantes?: string;
+  inicioPlan?: string;
+  finPlan?: string;
 }
 
 @Injectable()
@@ -312,18 +315,31 @@ export class SociosService {
     // Registrar el pago
     await this.pagoRepository.save(this.pagoRepository.create({ dniSocio: dni, monto, diasVigencia: soloDeuda ? 0 : diasVigencia }));
 
-    // Actualizar fechas y clases restantes solo si se paga la membresía
+    // Actualizar fechas de plan y clases restantes solo si se paga la membresía.
+    // El fin de plan se extiende desde el vencimiento actual si todavía no venció
+    // (no se pierden los días que quedaban); si ya venció o nunca tuvo fecha, se
+    // cuenta desde hoy.
+    let nuevoInicioPlan: string | undefined;
+    let nuevoFinPlan: string | undefined;
     if (!soloDeuda) {
       const hoy = new Date();
-      const proximo = new Date(hoy);
-      proximo.setDate(proximo.getDate() + diasVigencia);
+      hoy.setHours(0, 0, 0, 0);
       const toISO = (d: Date) => d.toISOString().slice(0, 10);
+
+      const finPlanActual = socio.finPlan ? new Date(socio.finPlan) : null;
+      const base = finPlanActual && finPlanActual >= hoy ? finPlanActual : hoy;
+      const nuevoFin = new Date(base);
+      nuevoFin.setDate(nuevoFin.getDate() + diasVigencia);
+      nuevoFinPlan = toISO(nuevoFin);
+      if (!socio.inicioPlan) nuevoInicioPlan = toISO(hoy);
+
       const clasesRestantes = membresia?.cantidadClases != null
         ? String(membresia.cantidadClases)
         : undefined;
       await this.sociosRepository.update({ dni }, {
         fechaUltimoPago: toISO(hoy),
-        proximoPago: toISO(proximo),
+        finPlan: nuevoFinPlan,
+        ...(nuevoInicioPlan !== undefined && { inicioPlan: nuevoInicioPlan }),
         ...(clasesRestantes !== undefined && { clasesRestantes }),
       });
     }
@@ -345,7 +361,14 @@ export class SociosService {
     const clasesRestantesResult = (!soloDeuda && membresia?.cantidadClases != null)
       ? String(membresia.cantidadClases)
       : undefined;
-    return { ok: true, nuevaDeuda, mensaje, ...(clasesRestantesResult !== undefined && { clasesRestantes: clasesRestantesResult }) };
+    return {
+      ok: true,
+      nuevaDeuda,
+      mensaje,
+      ...(clasesRestantesResult !== undefined && { clasesRestantes: clasesRestantesResult }),
+      ...(nuevoFinPlan !== undefined && { finPlan: nuevoFinPlan }),
+      ...(nuevoInicioPlan !== undefined && { inicioPlan: nuevoInicioPlan }),
+    };
   }
 
   async getPagos(dni: string): Promise<PagoSocio[]> {
@@ -359,7 +382,7 @@ export class SociosService {
     const rows: {
       dni: string; nombre: string; apellido: string; plan: string | null;
       precioPlan: string | null; deuda: string | null;
-      fechaUltimoPago: string | null; proximoPago: string | null;
+      fechaUltimoPago: string | null; inicioPlan: string | null; finPlan: string | null;
     }[] = await this.sociosRepository
       .createQueryBuilder('s')
       .leftJoin(Membresia, 'm', 'm."idMembresia" = s."idMembresia"')
@@ -371,9 +394,10 @@ export class SociosService {
       .addSelect('m."precio"', 'precioPlan')
       .addSelect('d."Deuda"', 'deuda')
       .addSelect('s."fechaUltimoPago"', 'fechaUltimoPago')
-      .addSelect('s."proximoPago"', 'proximoPago')
+      .addSelect('s."inicioPlan"', 'inicioPlan')
+      .addSelect('s."finPlan"', 'finPlan')
       .where('s."estado" = :estado', { estado: 'A' })
-      .orderBy('s."proximoPago"', 'ASC', 'NULLS LAST')
+      .orderBy('s."finPlan"', 'ASC', 'NULLS LAST')
       .addOrderBy('s.apellido', 'ASC')
       .getRawMany();
 
@@ -393,8 +417,8 @@ export class SociosService {
 
     return rows.map(r => {
       let estado: SocioVencimiento['estado'] = 'sinFecha';
-      if (r.proximoPago) {
-        const fecha = new Date(r.proximoPago);
+      if (r.finPlan) {
+        const fecha = new Date(r.finPlan);
         if (fecha < hoy) estado = 'vencido';
         else if (fecha <= en7Dias) estado = 'proximo';
         else estado = 'ok';

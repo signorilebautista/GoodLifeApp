@@ -18,7 +18,8 @@ interface SocioVencimiento {
     deuda: number | null;
     fechaUltimoPago: string | null;
     ultimoMonto: number | null;
-    proximoPago: string | null;
+    inicioPlan: string | null;
+    finPlan: string | null;
     estado: 'ok' | 'proximo' | 'vencido' | 'sinFecha';
 }
 
@@ -232,7 +233,7 @@ const Vencimientos: React.FC<VencimientosProps> = ({ onLogout, onNavigate }) => 
         <AppShell onLogout={onLogout} onNavigate={onNavigate} activePath="/vencimientos">
             <div className="w-full max-w-5xl">
                 <div className="flex items-center justify-between mb-5">
-                    <h2 className="text-xl font-bold text-gray-800">Vencimientos de Cuotas</h2>
+                    <h2 className="text-xl font-bold text-gray-800">Vencimientos de Planes</h2>
                     <button
                         onClick={abrirPagos}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm shadow hover:bg-emerald-700 transition-colors duration-150"
@@ -267,7 +268,7 @@ const Vencimientos: React.FC<VencimientosProps> = ({ onLogout, onNavigate }) => 
                                     <th className="text-left px-4 py-3 font-semibold">Plan / Precio</th>
                                     <th className="text-left px-4 py-3 font-semibold">Deuda</th>
                                     <th className="text-left px-4 py-3 font-semibold">Último pago</th>
-                                    <th className="text-left px-4 py-3 font-semibold">Próximo pago</th>
+                                    <th className="text-left px-4 py-3 font-semibold">Fin de plan</th>
                                     <th className="text-left px-4 py-3 font-semibold">Estado</th>
                                     <th className="px-4 py-3" />
                                 </tr>
@@ -303,7 +304,7 @@ const Vencimientos: React.FC<VencimientosProps> = ({ onLogout, onNavigate }) => 
                                                         <p className="text-xs text-gray-400">{fmt(s.ultimoMonto)}</p>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3 font-medium text-gray-700">{fmtFecha(s.proximoPago)}</td>
+                                                <td className="px-4 py-3 font-medium text-gray-700">{fmtFecha(s.finPlan)}</td>
                                                 <td className="px-4 py-3">
                                                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cfg.color}`}>
                                                         <Icon size={12} />
