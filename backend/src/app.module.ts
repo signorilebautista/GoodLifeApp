@@ -10,7 +10,6 @@ import { EjerciciosModule } from './ejercicios/ejercicios.module';
 import { RutinaModule } from './rutina/rutina.module';
 import { ComentariosModule } from './comentarios/comentarios.module';
 import { PlantillasModule } from './plantillas/plantillas.module';
-import { PushModule } from './push/push.module';
 
 @Module({
   imports: [
@@ -50,7 +49,6 @@ import { PushModule } from './push/push.module';
     RutinaModule,
     ComentariosModule,
     PlantillasModule,
-    PushModule,
   ],
 })
 export class AppModule {}

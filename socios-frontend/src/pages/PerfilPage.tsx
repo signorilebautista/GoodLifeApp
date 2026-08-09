@@ -2,10 +2,8 @@ import { useState, useEffect, useRef, useCallback, type ChangeEvent } from 'reac
 import Navbar from '../components/Navbar'
 import logoGoodLife from '../assets/logo-goodlife.png'
 import backgroundGym from '../assets/background-gym.jpg'
-import { urlBase64ToUint8Array } from '../utils/push'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || ''
 const FOTO_MAX_SIZE = 400
 
 function comprimirImagen(file: File): Promise<string> {
@@ -82,12 +80,6 @@ export default function PerfilPage() {
     const [comentarioError, setComentarioError] = useState('')
     const [comentariosAbiertos, setComentariosAbiertos] = useState(false)
 
-    // Notificaciones push
-    const pushSoportado = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && !!VAPID_PUBLIC_KEY
-    const [pushActivo, setPushActivo] = useState(false)
-    const [pushLoading, setPushLoading] = useState(false)
-    const [pushError, setPushError] = useState('')
-
     useEffect(() => {
         const raw = localStorage.getItem('socio')
         if (raw) setSocio(JSON.parse(raw))
@@ -140,44 +132,6 @@ export default function PerfilPage() {
         if (dni) fetchComentarios(String(dni))
         else setLoadingComentarios(false)
     }, [fetchComentarios])
-
-    useEffect(() => {
-        if (!pushSoportado) return
-        navigator.serviceWorker.ready
-            .then((reg) => reg.pushManager.getSubscription())
-            .then((sub) => setPushActivo(!!sub))
-            .catch(() => {})
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-
-    const activarPush = async () => {
-        if (!socio.DNI || !pushSoportado) return
-        setPushLoading(true)
-        setPushError('')
-        try {
-            const permiso = await Notification.requestPermission()
-            if (permiso !== 'granted') {
-                setPushError('Necesitamos tu permiso para poder avisarte los vencimientos.')
-                return
-            }
-            const reg = await navigator.serviceWorker.ready
-            const sub = await reg.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
-            })
-            const res = await fetch(`${API_URL}/push/subscribe`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ dniSocio: socio.DNI, subscription: sub.toJSON() }),
-            })
-            if (!res.ok) throw new Error()
-            setPushActivo(true)
-        } catch {
-            setPushError('No se pudieron activar las notificaciones. Probá de nuevo.')
-        } finally {
-            setPushLoading(false)
-        }
-    }
 
     const enviarComentario = async () => {
         if (!socio.DNI || !nuevoComentario.trim()) return
@@ -276,21 +230,6 @@ export default function PerfilPage() {
 
             <div className="relative z-10 px-6 pt-12">
                 <h1 className="text-3xl font-bold text-white mb-6 pl-1 tracking-tight drop-shadow-lg">Perfil</h1>
-
-                {pushSoportado && !pushActivo && (
-                    <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/30 px-4 py-3 mb-6 flex items-center justify-between gap-3 animate-fade-in">
-                        <p className="text-white/80 text-xs">Activá las notificaciones para que te avisemos cuando se acerque el vencimiento de tu plan.</p>
-                        <button
-                            type="button"
-                            onClick={activarPush}
-                            disabled={pushLoading}
-                            className="shrink-0 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors whitespace-nowrap"
-                        >
-                            {pushLoading ? 'Activando...' : 'Activar'}
-                        </button>
-                    </div>
-                )}
-                {pushError && <p role="alert" className="text-red-300 text-xs font-medium mb-4 -mt-3">{pushError}</p>}
 
                 {/* Card principal */}
                 <div className="rounded-3xl bg-white/10 backdrop-blur-2xl border border-white/20 shadow-2xl p-6 mb-6 relative animate-fade-in">
