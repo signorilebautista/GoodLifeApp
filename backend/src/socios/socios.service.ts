@@ -432,6 +432,8 @@ export class SociosService {
       .addSelect('s."fechaUltimoPago"', 'fechaUltimoPago')
       .addSelect('s."proximoPago"', 'proximoPago')
       .addSelect('s."fotoUrl"', 'fotoUrl')
+      .addSelect('s."inicioPlan"', 'inicioPlan')
+      .addSelect('s."finPlan"', 'finPlan')
       .addSelect('ps.plan', 'plan')
       .where('s."DNI"::text = :dni', { dni })
       .getRawOne();

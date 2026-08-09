@@ -49,6 +49,17 @@ function getDni(): string {
     try { return JSON.parse(localStorage.getItem('socio') ?? '{}').DNI ?? '' } catch { return '' }
 }
 
+function formatFecha(isoDate: string): string {
+    const [y, m, d] = isoDate.slice(0, 10).split('-')
+    return `${d}/${m}/${y}`
+}
+
+function esPlanVencido(finPlan?: string | null): boolean {
+    if (!finPlan) return false
+    const hoy = new Date().toISOString().slice(0, 10)
+    return finPlan.slice(0, 10) < hoy
+}
+
 export default function EntrenamientoPage() {
     const [days, setDays] = useState<Day[]>([])
     const [activeIndex, setActiveIndex] = useState(0)
@@ -57,6 +68,8 @@ export default function EntrenamientoPage() {
     const [expandedBlocks, setExpandedBlocks] = useState<Set<number>>(new Set())
 
     const [pesosActuales, setPesosActuales] = useState<Record<number, number>>({})
+    const [planVencido, setPlanVencido] = useState(false)
+    const [finPlan, setFinPlan] = useState<string | null>(null)
 
     // Modal editar peso
     const [modalPeso, setModalPeso] = useState<Exercise | null>(null)
@@ -75,6 +88,14 @@ export default function EntrenamientoPage() {
     useEffect(() => {
         const raw = localStorage.getItem('socio')
         const socio = raw ? JSON.parse(raw) : null
+
+        setFinPlan(socio?.finPlan ?? null)
+        if (esPlanVencido(socio?.finPlan)) {
+            setPlanVencido(true)
+            setLoading(false)
+            return
+        }
+
         setDays(socio?.plan?.days || [])
 
         const dni = socio?.DNI
@@ -139,6 +160,33 @@ export default function EntrenamientoPage() {
     }
 
     const currentDay = days[activeIndex]
+
+    if (planVencido) {
+        return (
+            <div className="relative min-h-screen w-full overflow-hidden bg-gray-950 pb-28">
+                <div
+                    className="absolute inset-0 bg-cover bg-center scale-110"
+                    style={{ backgroundImage: `url(${backgroundGym})`, filter: 'blur(10px)' }}
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/60 to-gray-950" />
+                <div className="relative z-10 flex items-center justify-center min-h-screen px-6">
+                    <div className="text-center rounded-3xl bg-white/10 backdrop-blur-2xl border border-white/20 shadow-2xl p-8 max-w-sm animate-fade-in">
+                        <div className="mx-auto mb-4 w-14 h-14 rounded-full bg-red-500/15 border border-red-400/30 flex items-center justify-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 10-8 0v4h8z" />
+                            </svg>
+                        </div>
+                        <p className="text-white font-bold text-lg mb-1">Tu plan venció</p>
+                        <p className="text-white/50 text-sm">
+                            {finPlan ? `Venció el ${formatFecha(finPlan)}. ` : ''}
+                            Hablá con tu profesor para renovarlo y volver a acceder a tu rutina.
+                        </p>
+                    </div>
+                </div>
+                <Navbar />
+            </div>
+        )
+    }
 
     if (days.length === 0) {
         return (

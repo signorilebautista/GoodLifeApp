@@ -80,6 +80,7 @@ export default function PerfilPage() {
     const [nuevoComentario, setNuevoComentario] = useState('')
     const [enviandoComentario, setEnviandoComentario] = useState(false)
     const [comentarioError, setComentarioError] = useState('')
+    const [comentariosAbiertos, setComentariosAbiertos] = useState(false)
 
     // Notificaciones push
     const pushSoportado = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && !!VAPID_PUBLIC_KEY
@@ -224,6 +225,7 @@ export default function PerfilPage() {
     }
 
     const nombreCompleto = [socio.nombre, socio.apellido].filter(Boolean).join(' ') || '—'
+    const planVencido = !!socio.finPlan && String(socio.finPlan).slice(0, 10) < new Date().toISOString().slice(0, 10)
 
     const guardarFoto = async (fotoUrl: string | null) => {
         if (!socio.DNI) return
@@ -361,6 +363,15 @@ export default function PerfilPage() {
                             {socio.profesor && <div className="flex gap-2"><dt className={textDark}>Profesor:</dt><dd className={textGray}>{socio.profesor}</dd></div>}
                             {socio.vigencia && <div className="flex gap-2"><dt className={textDark}>Vigencia:</dt><dd className={textGray}>{socio.vigencia}</dd></div>}
                             {socio.ultimaClaseAsistida && <div className="flex gap-2"><dt className={textDark}>Última Clase Asistida:</dt><dd className={textGray}>{socio.ultimaClaseAsistida}</dd></div>}
+                            {(socio.inicioPlan || socio.finPlan) && (
+                                <div className="flex gap-2">
+                                    <dt className={textDark}>Plan de entrenamiento:</dt>
+                                    <dd className={textGray}>
+                                        {socio.inicioPlan ? formatFecha(socio.inicioPlan) : '—'} a {socio.finPlan ? formatFecha(socio.finPlan) : '—'}
+                                        {planVencido && <span className="ml-2 text-red-400 font-bold">Vencido</span>}
+                                    </dd>
+                                </div>
+                            )}
                         </dl>
                     </div>
                 </div>
@@ -401,16 +412,37 @@ export default function PerfilPage() {
                             <span className="w-5 h-5 border-2 border-white/20 border-t-cyan-400 rounded-full animate-spin" />
                         </div>
                     ) : comentarios.length > 0 && (
-                        <div className="mt-4 pt-4 border-t border-white/10 space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                            {comentarios.map(c => (
-                                <div key={c.id} className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5">
-                                    <p className="text-white text-sm break-words">{c.texto}</p>
-                                    <div className="flex items-center justify-between mt-1.5">
-                                        <span className="text-white/30 text-[11px]">{formatFecha(c.createdAt)}</span>
-                                        {c.leido && <span className="text-cyan-400/70 text-[11px]">Visto por tu profesor</span>}
-                                    </div>
+                        <div className="mt-4 pt-4 border-t border-white/10">
+                            <button
+                                type="button"
+                                onClick={() => setComentariosAbiertos(v => !v)}
+                                className="w-full flex items-center justify-between gap-3 text-left"
+                            >
+                                <span className="text-white/50 text-xs font-semibold">
+                                    {comentariosAbiertos ? 'Ocultar comentarios anteriores' : `Ver comentarios anteriores (${comentarios.length})`}
+                                </span>
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    className={`h-4 w-4 text-white/40 shrink-0 transition-transform duration-200 ${comentariosAbiertos ? 'rotate-180' : ''}`}
+                                    fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+
+                            {comentariosAbiertos && (
+                                <div className="mt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                                    {comentarios.map(c => (
+                                        <div key={c.id} className="rounded-xl bg-white/5 border border-white/10 px-3.5 py-2.5">
+                                            <p className="text-white text-sm break-words">{c.texto}</p>
+                                            <div className="flex items-center justify-between mt-1.5">
+                                                <span className="text-white/30 text-[11px]">{formatFecha(c.createdAt)}</span>
+                                                {c.leido && <span className="text-cyan-400/70 text-[11px]">Visto por tu profesor</span>}
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
+                            )}
                         </div>
                     )}
                 </div>
