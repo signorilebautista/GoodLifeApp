@@ -52,7 +52,7 @@ const menuGroups: MenuGroup[] = [
         label: 'Equipo',
         items: [
             { icon: GraduationCap, label: 'Profesores', path: '/profesores', adminOnly: false },
-            { icon: UserPlus, label: 'Agregar', path: '/crear-cuenta', adminOnly: true },
+            { icon: UserPlus, label: 'Agregar', path: '/crear-cuenta', adminOnly: false },
         ],
     },
     {
