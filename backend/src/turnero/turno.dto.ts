@@ -1,4 +1,5 @@
-import { IsBoolean, IsInt, IsNumberString, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumberString, IsOptional, IsString } from 'class-validator';
+import { USUARIO_ROLES, UsuarioRole } from '../auth/auth.service';
 
 export class CreateSedeDto {
   @IsString() nombre: string;
@@ -12,6 +13,16 @@ export class CreateProfesorDto {
   @IsOptional() @IsString() telefono?: string;
   @IsOptional() @IsString() mail?: string;
   @IsOptional() @IsNumberString() idSede?: string;
+  @IsOptional() @IsIn(USUARIO_ROLES) rol?: UsuarioRole;
+}
+
+export class UpdateProfesorDto {
+  @IsOptional() @IsString() nombre?: string;
+  @IsOptional() @IsString() apellido?: string;
+  @IsOptional() @IsString() telefono?: string;
+  @IsOptional() @IsString() mail?: string;
+  @IsOptional() @IsNumberString() idSede?: string;
+  @IsOptional() @IsIn(USUARIO_ROLES) rol?: UsuarioRole;
 }
 
 export class CreateMembresiaDto {

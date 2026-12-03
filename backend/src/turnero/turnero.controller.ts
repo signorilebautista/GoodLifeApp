@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpException, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { TurneroService } from './turnero.service';
-import { CreateProfesorDto, CreateReservaDto, CreateSedeDto, CreateTurnoDto, UpdateTurnoDto } from './turno.dto';
+import { CreateProfesorDto, CreateReservaDto, CreateSedeDto, CreateTurnoDto, UpdateProfesorDto, UpdateTurnoDto } from './turno.dto';
 
 @Controller('turnero')
 export class TurneroController {
@@ -93,7 +93,7 @@ export class TurneroController {
   }
 
   @Patch('profesores/:dni')
-  updateProfesor(@Param('dni') dni: string, @Body() body: { nombre?: string; apellido?: string; telefono?: string; mail?: string; idSede?: string }) {
+  updateProfesor(@Param('dni') dni: string, @Body() body: UpdateProfesorDto) {
     return this.turneroService.updateProfesor(dni, body);
   }
 

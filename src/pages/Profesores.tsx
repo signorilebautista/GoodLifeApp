@@ -17,7 +17,22 @@ interface Profesor {
     telefono: string | null;
     mail: string | null;
     idSede: string | null;
+    /** Rol de la cuenta del profesor; null si no tiene cuenta (no tiene mail). */
+    rol: Rol | null;
 }
+
+type Rol = 'profesor' | 'admin';
+
+const ROL_LABEL: Record<Rol, string> = { profesor: 'Profesor', admin: 'Administrador' };
+
+const RolBadge: React.FC<{ rol: Rol | null }> = ({ rol }) => {
+    if (!rol) return <span className="text-gray-400">Sin cuenta</span>;
+    return (
+        <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${rol === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-primary-50 text-primary-700'}`}>
+            {ROL_LABEL[rol]}
+        </span>
+    );
+};
 
 interface Sede {
     idSede: number;
@@ -39,7 +54,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
     const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
     const [selected, setSelected] = useState<Profesor | null>(null);
     const [editing, setEditing] = useState(false);
-    const [editForm, setEditForm] = useState<Omit<Profesor, 'dni'>>({ nombre: '', apellido: '', telefono: null, mail: null, idSede: null });
+    const [editForm, setEditForm] = useState<Omit<Profesor, 'dni'>>({ nombre: '', apellido: '', telefono: null, mail: null, idSede: null, rol: null });
     const [editLoading, setEditLoading] = useState(false);
     const [editStatus, setEditStatus] = useState<{ msg: string; ok: boolean } | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -87,7 +102,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
         setEditing(false);
         setEditStatus(null);
         setDeleteConfirm(false);
-        setEditForm({ nombre: p.nombre, apellido: p.apellido, telefono: p.telefono, mail: p.mail, idSede: p.idSede });
+        setEditForm({ nombre: p.nombre, apellido: p.apellido, telefono: p.telefono, mail: p.mail, idSede: p.idSede, rol: p.rol });
     };
 
     const handleEdit = async () => {
@@ -101,6 +116,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
             if (editForm.telefono) body.telefono = editForm.telefono;
             if (editForm.mail) body.mail = editForm.mail;
             if (editForm.idSede) body.idSede = editForm.idSede;
+            if (editForm.rol && editForm.rol !== selected.rol) body.rol = editForm.rol;
 
             const res = await fetch(`${API_URL}/turnero/profesores/${selected.dni}`, {
                 method: 'PATCH',
@@ -219,7 +235,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
                                 <table className="w-full border-collapse">
                                     <thead>
                                         <tr className="bg-gray-50 border-b border-gray-200">
-                                            {['DNI', 'Nombre', 'Apellido', 'Teléfono', 'Mail', 'Sede'].map(col => (
+                                            {['DNI', 'Nombre', 'Apellido', 'Teléfono', 'Mail', 'Sede', 'Rol'].map(col => (
                                                 <th key={col} className="px-4 py-2.5 text-left text-[13px] font-semibold text-gray-700">{col}</th>
                                             ))}
                                         </tr>
@@ -237,6 +253,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
                                                 <td className="px-4 py-2.5 text-sm text-gray-500">{prof.telefono ?? '-'}</td>
                                                 <td className="px-4 py-2.5 text-sm text-gray-500">{prof.mail ?? '-'}</td>
                                                 <td className="px-4 py-2.5 text-sm text-gray-500">{sedeNombre(prof.idSede)}</td>
+                                                <td className="px-4 py-2.5 text-sm"><RolBadge rol={prof.rol} /></td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -260,6 +277,7 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
                                         <div className="font-semibold text-sm text-gray-900">{prof.nombre} {prof.apellido}</div>
                                         <div className="text-xs text-gray-500 mt-1">DNI: {prof.dni}</div>
                                         <div className="text-xs text-gray-400 mt-0.5">{sedeNombre(prof.idSede)}</div>
+                                        <div className="mt-1.5"><RolBadge rol={prof.rol} /></div>
                                     </div>
                                 ))}
                             </div>
@@ -304,6 +322,17 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
                                             {sedes.map(s => <option key={s.idSede} value={s.idSede}>{s.nombreSede}</option>)}
                                         </select>
                                     </div>
+                                    <div>
+                                        <label className={labelClass}>Rol</label>
+                                        {selected.rol ? (
+                                            <select value={editForm.rol ?? 'profesor'} onChange={e => setEditForm(f => ({ ...f, rol: e.target.value as Rol }))} className={inputClass}>
+                                                <option value="profesor">Profesor</option>
+                                                <option value="admin">Administrador</option>
+                                            </select>
+                                        ) : (
+                                            <p className="text-xs text-gray-500">Sin cuenta: cargale un mail para que pueda ingresar y tener un rol.</p>
+                                        )}
+                                    </div>
 
                                     {editStatus && (
                                         <p className={`text-[13px] px-3 py-2 rounded-lg ${editStatus.ok ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'}`}>
@@ -337,6 +366,10 @@ const Profesores: React.FC<ProfesoresProps> = ({ onLogout, onNavigate, role = 'p
                                                 <span className="text-gray-900 text-right max-w-[160px] break-words">{value ?? '-'}</span>
                                             </div>
                                         ))}
+                                        <div className="flex justify-between items-center text-[13px]">
+                                            <span className="text-gray-500 font-medium">Rol</span>
+                                            <RolBadge rol={selected.rol} />
+                                        </div>
                                     </div>
 
                                     {editStatus && !editing && (

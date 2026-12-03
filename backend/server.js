@@ -170281,12 +170281,13 @@ var require_auth_service = __commonJS({
       };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.AuthService = void 0;
+    exports2.AuthService = exports2.USUARIO_ROLES = void 0;
     var common_12 = require_common();
     var typeorm_1 = require_typeorm2();
     var typeorm_2 = require_typeorm();
     var crypto_1 = require("crypto");
     var usuario_entity_1 = require_usuario_entity();
+    exports2.USUARIO_ROLES = ["profesor", "admin"];
     var AuthService = class AuthService {
       constructor(usuarioRepository) {
         this.usuarioRepository = usuarioRepository;
@@ -170300,9 +170301,13 @@ var require_auth_service = __commonJS({
       generateTempPassword() {
         return (0, crypto_1.randomBytes)(5).toString("hex").toUpperCase();
       }
-      async createUsuario(mail, nombre, profesorDni, plainPassword) {
+      async createUsuario(mail, nombre, profesorDni, plainPassword, role) {
         const existing = await this.usuarioRepository.findOne({ where: { mail } });
         if (existing) {
+          if (role && existing.role !== role) {
+            existing.role = role;
+            await this.usuarioRepository.save(existing);
+          }
           if (!existing.mustChangePassword)
             return;
           existing.salt = this.generateSalt();
@@ -170318,7 +170323,7 @@ var require_auth_service = __commonJS({
           profesorDni,
           salt,
           passwordHash,
-          role: "profesor",
+          role: role ?? "profesor",
           mustChangePassword: true
         });
         await this.usuarioRepository.save(usuario);
@@ -170336,6 +170341,18 @@ var require_auth_service = __commonJS({
           mail: usuario.mail,
           mustChangePassword: usuario.mustChangePassword
         };
+      }
+      /** Rol de cada usuario, indexado por mail (para mostrarlo en el listado de profesores). */
+      async getRolesByMails(mails) {
+        if (mails.length === 0)
+          return /* @__PURE__ */ new Map();
+        const usuarios = await this.usuarioRepository.find({ where: { mail: (0, typeorm_2.In)(mails) }, select: ["mail", "role"] });
+        return new Map(usuarios.map((u) => [u.mail, u.role === "admin" ? "admin" : "profesor"]));
+      }
+      /** Cambia el rol del usuario con ese mail. Devuelve false si no existe una cuenta con ese mail. */
+      async setRoleByMail(mail, role) {
+        const result = await this.usuarioRepository.update({ mail }, { role });
+        return (result.affected ?? 0) > 0;
       }
       async deleteByMail(mail) {
         await this.usuarioRepository.delete({ mail });
@@ -170449,8 +170466,11 @@ var require_turnero_service = __commonJS({
         qb.orderBy("t.dia", "ASC").addOrderBy("t.horario", "ASC");
         return qb.getRawMany();
       }
-      findProfesores() {
-        return this.profesorRepository.find({ where: { estado: "A" }, order: { apellido: "ASC" } });
+      /** Profesores activos, con el rol de su cuenta (null si no tiene cuenta para ingresar). */
+      async findProfesores() {
+        const profesores = await this.profesorRepository.find({ where: { estado: "A" }, order: { apellido: "ASC" } });
+        const roles = await this.authService.getRolesByMails(profesores.map((p) => p.mail).filter((m) => !!m));
+        return profesores.map((p) => ({ ...p, rol: p.mail && roles.get(p.mail) || null }));
       }
       findSedes() {
         return this.sedeRepository.find({ order: { idSede: "ASC" } });
@@ -170478,7 +170498,7 @@ var require_turnero_service = __commonJS({
           if (dto.mail) {
             try {
               const tempPassword = this.authService.generateTempPassword();
-              await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword);
+              await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword, dto.rol);
               await this.mailService.sendWelcome(dto.mail, dto.nombre, tempPassword);
             } catch (err) {
               this.logger.error(`No se pudo crear usuario/enviar mail al profesor ${dto.dni}: ${err?.message ?? err}`);
@@ -170499,7 +170519,7 @@ var require_turnero_service = __commonJS({
         if (dto.mail) {
           try {
             const tempPassword = this.authService.generateTempPassword();
-            await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword);
+            await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword, dto.rol);
             await this.mailService.sendWelcome(dto.mail, dto.nombre, tempPassword);
           } catch (err) {
             this.logger.error(`No se pudo crear usuario/enviar mail al profesor ${dto.dni}: ${err?.message ?? err}`);
@@ -170543,6 +170563,12 @@ var require_turnero_service = __commonJS({
         const prof = await this.profesorRepository.findOne({ where: { dni } });
         if (!prof)
           throw new common_12.NotFoundException(`Profesor con DNI ${dni} no encontrado`);
+        if (body.rol !== void 0) {
+          const cambiado = prof.mail ? await this.authService.setRoleByMail(prof.mail, body.rol) : false;
+          if (!cambiado) {
+            throw new common_12.BadRequestException("Este profesor no tiene una cuenta para ingresar (falta el mail), as\xED que no se le puede asignar un rol.");
+          }
+        }
         if (body.nombre !== void 0)
           prof.nombre = body.nombre;
         if (body.apellido !== void 0)
@@ -170553,7 +170579,9 @@ var require_turnero_service = __commonJS({
           prof.mail = body.mail;
         if (body.idSede !== void 0)
           prof.idSede = body.idSede;
-        return this.profesorRepository.save(prof);
+        const saved = await this.profesorRepository.save(prof);
+        const roles = saved.mail ? await this.authService.getRolesByMails([saved.mail]) : /* @__PURE__ */ new Map();
+        return { ...saved, rol: saved.mail && roles.get(saved.mail) || null };
       }
       async create(dto) {
         try {
@@ -170792,8 +170820,9 @@ var require_turno_dto = __commonJS({
       if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.UpdateTurnoDto = exports2.CreateReservaDto = exports2.CreateTurnoDto = exports2.CreateMembresiaDto = exports2.CreateProfesorDto = exports2.CreateSedeDto = void 0;
+    exports2.UpdateTurnoDto = exports2.CreateReservaDto = exports2.CreateTurnoDto = exports2.CreateMembresiaDto = exports2.UpdateProfesorDto = exports2.CreateProfesorDto = exports2.CreateSedeDto = void 0;
     var class_validator_1 = require_cjs();
+    var auth_service_1 = require_auth_service();
     var CreateSedeDto = class {
     };
     exports2.CreateSedeDto = CreateSedeDto;
@@ -170836,6 +170865,44 @@ var require_turno_dto = __commonJS({
       (0, class_validator_1.IsNumberString)(),
       __metadata2("design:type", String)
     ], CreateProfesorDto.prototype, "idSede", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsIn)(auth_service_1.USUARIO_ROLES),
+      __metadata2("design:type", String)
+    ], CreateProfesorDto.prototype, "rol", void 0);
+    var UpdateProfesorDto = class {
+    };
+    exports2.UpdateProfesorDto = UpdateProfesorDto;
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsString)(),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "nombre", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsString)(),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "apellido", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsString)(),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "telefono", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsString)(),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "mail", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsNumberString)(),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "idSede", void 0);
+    __decorate2([
+      (0, class_validator_1.IsOptional)(),
+      (0, class_validator_1.IsIn)(auth_service_1.USUARIO_ROLES),
+      __metadata2("design:type", String)
+    ], UpdateProfesorDto.prototype, "rol", void 0);
     var CreateMembresiaDto = class {
     };
     exports2.CreateMembresiaDto = CreateMembresiaDto;
@@ -171115,7 +171182,7 @@ var require_turnero_controller = __commonJS({
       __param2(0, (0, common_12.Param)("dni")),
       __param2(1, (0, common_12.Body)()),
       __metadata2("design:type", Function),
-      __metadata2("design:paramtypes", [String, Object]),
+      __metadata2("design:paramtypes", [String, turno_dto_1.UpdateProfesorDto]),
       __metadata2("design:returntype", void 0)
     ], TurneroController.prototype, "updateProfesor", null);
     __decorate2([

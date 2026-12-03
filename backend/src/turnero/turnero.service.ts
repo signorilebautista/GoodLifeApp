@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -7,9 +7,9 @@ import { TurneroProfesor } from './turnero-profesor.entity';
 import { TurnoSocio } from './turno-socio.entity';
 import { Profesor } from './profesor.entity';
 import { Sede } from './sede.entity';
-import { CreateTurnoDto, UpdateTurnoDto } from './turno.dto';
+import { CreateTurnoDto, UpdateProfesorDto, UpdateTurnoDto } from './turno.dto';
 import { MailService } from '../mail/mail.service';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, UsuarioRole } from '../auth/auth.service';
 
 /** El gimnasio opera en hora Argentina; los horarios se guardan como hora local, no UTC. */
 const GYM_TIMEZONE = 'America/Argentina/Buenos_Aires';
@@ -121,8 +121,11 @@ export class TurneroService implements OnModuleInit {
     return qb.getRawMany();
   }
 
-  findProfesores(): Promise<Profesor[]> {
-    return this.profesorRepository.find({ where: { estado: 'A' }, order: { apellido: 'ASC' } });
+  /** Profesores activos, con el rol de su cuenta (null si no tiene cuenta para ingresar). */
+  async findProfesores(): Promise<(Profesor & { rol: UsuarioRole | null })[]> {
+    const profesores = await this.profesorRepository.find({ where: { estado: 'A' }, order: { apellido: 'ASC' } });
+    const roles = await this.authService.getRolesByMails(profesores.map(p => p.mail).filter((m): m is string => !!m));
+    return profesores.map(p => ({ ...p, rol: (p.mail && roles.get(p.mail)) || null }));
   }
 
   findSedes(): Promise<Sede[]> {
@@ -144,7 +147,7 @@ export class TurneroService implements OnModuleInit {
     await this.sedeRepository.delete({ idSede: id });
   }
 
-  async createProfesor(dto: { dni: string; nombre: string; apellido: string; telefono?: string; mail?: string; idSede?: string }): Promise<Profesor> {
+  async createProfesor(dto: { dni: string; nombre: string; apellido: string; telefono?: string; mail?: string; idSede?: string; rol?: UsuarioRole }): Promise<Profesor> {
     // Si ya existe con estado 'B', reactivar en lugar de insertar duplicado
     const existing = await this.profesorRepository.findOne({ where: { dni: dto.dni } });
     if (existing) {
@@ -160,7 +163,7 @@ export class TurneroService implements OnModuleInit {
       if (dto.mail) {
         try {
           const tempPassword = this.authService.generateTempPassword();
-          await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword);
+          await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword, dto.rol);
           await this.mailService.sendWelcome(dto.mail, dto.nombre, tempPassword);
         } catch (err) {
           this.logger.error(`No se pudo crear usuario/enviar mail al profesor ${dto.dni}: ${err?.message ?? err}`);
@@ -183,7 +186,7 @@ export class TurneroService implements OnModuleInit {
     if (dto.mail) {
       try {
         const tempPassword = this.authService.generateTempPassword();
-        await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword);
+        await this.authService.createUsuario(dto.mail, `${dto.nombre} ${dto.apellido}`, dto.dni, tempPassword, dto.rol);
         await this.mailService.sendWelcome(dto.mail, dto.nombre, tempPassword);
       } catch (err) {
         this.logger.error(`No se pudo crear usuario/enviar mail al profesor ${dto.dni}: ${err?.message ?? err}`);
@@ -225,15 +228,26 @@ export class TurneroService implements OnModuleInit {
     return this.sedeRepository.save(sede);
   }
 
-  async updateProfesor(dni: string, body: { nombre?: string; apellido?: string; telefono?: string; mail?: string; idSede?: string }): Promise<Profesor> {
+  async updateProfesor(dni: string, body: UpdateProfesorDto): Promise<Profesor & { rol: UsuarioRole | null }> {
     const prof = await this.profesorRepository.findOne({ where: { dni } });
     if (!prof) throw new NotFoundException(`Profesor con DNI ${dni} no encontrado`);
+
+    // El rol vive en la cuenta (tabla Usuarios), que se identifica por el mail actual del profesor.
+    if (body.rol !== undefined) {
+      const cambiado = prof.mail ? await this.authService.setRoleByMail(prof.mail, body.rol) : false;
+      if (!cambiado) {
+        throw new BadRequestException('Este profesor no tiene una cuenta para ingresar (falta el mail), así que no se le puede asignar un rol.');
+      }
+    }
+
     if (body.nombre !== undefined) prof.nombre = body.nombre;
     if (body.apellido !== undefined) prof.apellido = body.apellido;
     if (body.telefono !== undefined) prof.telefono = body.telefono;
     if (body.mail !== undefined) prof.mail = body.mail;
     if (body.idSede !== undefined) prof.idSede = body.idSede;
-    return this.profesorRepository.save(prof);
+    const saved = await this.profesorRepository.save(prof);
+    const roles = saved.mail ? await this.authService.getRolesByMails([saved.mail]) : new Map<string, UsuarioRole>();
+    return { ...saved, rol: (saved.mail && roles.get(saved.mail)) || null };
   }
 
   async create(dto: CreateTurnoDto): Promise<void> {

@@ -1,8 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { createHash, randomBytes } from 'crypto';
 import { Usuario } from './usuario.entity';
+
+export const USUARIO_ROLES = ['profesor', 'admin'] as const;
+export type UsuarioRole = (typeof USUARIO_ROLES)[number];
 
 @Injectable()
 export class AuthService {
@@ -23,9 +26,13 @@ export class AuthService {
     return randomBytes(5).toString('hex').toUpperCase();
   }
 
-  async createUsuario(mail: string, nombre: string, profesorDni: string, plainPassword: string): Promise<void> {
+  async createUsuario(mail: string, nombre: string, profesorDni: string, plainPassword: string, role?: UsuarioRole): Promise<void> {
     const existing = await this.usuarioRepository.findOne({ where: { mail } });
     if (existing) {
+      if (role && existing.role !== role) {
+        existing.role = role;
+        await this.usuarioRepository.save(existing);
+      }
       if (!existing.mustChangePassword) return; // ya configuró contraseña, no tocar
       // reenvío: regenerar contraseña y actualizar
       existing.salt = this.generateSalt();
@@ -41,7 +48,7 @@ export class AuthService {
       profesorDni,
       salt,
       passwordHash,
-      role: 'profesor',
+      role: role ?? 'profesor',
       mustChangePassword: true,
     });
     await this.usuarioRepository.save(usuario);
@@ -58,6 +65,19 @@ export class AuthService {
       mail: usuario.mail,
       mustChangePassword: usuario.mustChangePassword,
     };
+  }
+
+  /** Rol de cada usuario, indexado por mail (para mostrarlo en el listado de profesores). */
+  async getRolesByMails(mails: string[]): Promise<Map<string, UsuarioRole>> {
+    if (mails.length === 0) return new Map();
+    const usuarios = await this.usuarioRepository.find({ where: { mail: In(mails) }, select: ['mail', 'role'] });
+    return new Map(usuarios.map(u => [u.mail, (u.role === 'admin' ? 'admin' : 'profesor') as UsuarioRole]));
+  }
+
+  /** Cambia el rol del usuario con ese mail. Devuelve false si no existe una cuenta con ese mail. */
+  async setRoleByMail(mail: string, role: UsuarioRole): Promise<boolean> {
+    const result = await this.usuarioRepository.update({ mail }, { role });
+    return (result.affected ?? 0) > 0;
   }
 
   async deleteByMail(mail: string): Promise<void> {
