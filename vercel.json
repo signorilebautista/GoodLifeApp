@@ -10,7 +10,7 @@
     },
     "backend": {
       "root": "backend",
-      "entrypoint": "src/main.ts"
+      "entrypoint": "server.js"
     },
     "socios": {
       "root": "socios-frontend",
