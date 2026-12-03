@@ -10,7 +10,8 @@
     },
     "backend": {
       "root": "backend",
-      "entrypoint": "server.js"
+      "entrypoint": "server.js",
+      "buildCommand": "node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('server.js','dist/main.js')\""
     },
     "socios": {
       "root": "socios-frontend",
